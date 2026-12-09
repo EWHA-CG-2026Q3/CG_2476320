@@ -34,7 +34,7 @@ public static class Final_SnowmanBuilder
         // ── Body ──────────────────────────────────────────────────────────
         const float bodySqY = 0.75f;
 
-        var body = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, R, 3, true, false);
+        var body = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, R, 4, true, false);
         Undo.RegisterCreatedObjectUndo(body.gameObject, "Create Body");
         body.gameObject.name = "Body";
         body.transform.SetParent(root.transform, true);
@@ -55,17 +55,18 @@ public static class Final_SnowmanBuilder
         float headHalfH  = HeadR * headSqY;                             // 0.2805
         float headLocalY = bodyTopRoot + headHalfH - HeadR * 0.3f;     // 실제 체인 값
 
-        var head = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, HeadR, 3, true, false);
+        var head = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, HeadR, 4, true, false);
         Undo.RegisterCreatedObjectUndo(head.gameObject, "Create Head");
         head.gameObject.name = "Head";
         head.transform.SetParent(root.transform, true);
         head.transform.localPosition = new Vector3(0f, headLocalY, 0f);
         SquishY(head, headSqY);
-        ApplySmoothing(head);
+        ApplySmoothingExcludeBottom(head, 0.35f);
 
         // ── 머티리얼 ──────────────────────────────────────────────────────
         EnsureFolder("Assets/Final/Materials");
-        var snowMat   = GetOrCreateMat("Final_Mat_SnowBody", new Color32(218, 228, 242, 255), 0.12f);
+        var snowMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Final/Materials/Final_Mat_SnowGlitter.mat")
+                   ?? GetOrCreateMat("Final_Mat_SnowBody", new Color32(218, 228, 242, 255), 0.12f);
         var carrotMat = GetOrCreateMat("Final_Mat_Carrot",   new Color32(160,  90,  53, 255), 0.05f);
         var darkMat   = GetOrCreateMat("Final_Mat_Dark",     new Color32( 19,  28,  48, 255), 0.30f);
         var branchMat = GetOrCreateMat("Final_Mat_Branch",   new Color32( 28,  42,  69, 255), 0.05f);
