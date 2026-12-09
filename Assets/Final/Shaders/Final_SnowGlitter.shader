@@ -4,53 +4,39 @@
 // 수업 대비 바꾼 계산:
 //   1. Half-Lambert wrap 확산광: saturate((N·L + w)/(1+w))
 //      결과색 = lerp(_ShadowTint, 1, wrap * shadowAtten) * baseColor
-//      (수업은 max(0,N·L) Lambertian + ambient; 뒷면까지 연하게 받으며 그림자 색 보간)
-//   2. 약한 Blinn-Phong: _Shininess 12 (무광 눈 느낌; 수업 128보다 훨씬 낮음)
-//   3. 트라이플래너 UV: positionWS * _TriplanarScale 로 3축 샘플 후 |N| 가중치로 블렌딩
-//      → UV 이음매 없이 모든 방향 면에 텍스처 적용 (수업엔 없는 계산)
-//   4. 3D value noise 2옥타브 fBm 법선 흔들기 (전방 차분 그레이디언트 → 접선 평면 성분 더하기)
-//   5. Height map으로 하위 음영: baseColor *= lerp(1, height, _HeightStrength)
-//   6. 림 조명: pow(1 - N·V, _RimPower) * _RimColor * _RimIntensity
-//   7. 원형 점 반짝이: 칸마다 무작위 위치 p, frac(posWS * density) 와 p의 거리 < _GlitterSize 일 때만
-//      dot(g, H) > _GlitterThreshold → 반짝임 / N·L 그림자 감쇠 적용
-//   8. 추가 조명 Forward+ LIGHT_LOOP_BEGIN/END
+//   2. 약한 Blinn-Phong: _Shininess 8
+//   3. 점 반짝이(glitter) + 거리 LOD:
+//      lod = log2(max(d, ref) / ref),  d = 카메라 거리
+//      L0 = floor(lod), L1 = L0+1
+//      density_L = _GlitterDensity / 2^L  (멀수록 셀이 커져 화면 밀도 유지)
+//      glitter = lerp( sample(density_L0), sample(density_L1), frac(lod) )
+//      d <= ref 이면 lod=0 → 기준 거리 느낌과 완전히 동일
+//      조명 판정: step(0, N·L) * shadowAtten (N·L 크기는 반짝이 밝기에 비반영)
+//      라이트 색 정규화(밝기 1 기준) → 달빛에서도 반짝이 보임
+//   4. 환경광 SampleSH(N) * albedo
+//   5. 추가 조명 Forward+ LIGHT_LOOP (청사초롱 포인트 라이트 반짝이 포함)
 
 Shader "Final/SnowGlitter"
 {
     Properties
     {
-        _BaseMap            ("Albedo (Snow)",       2D) = "white" {}
-        _BaseColor          ("Base Tint",         Color) = (0.894, 0.925, 0.965, 1)
-        [Normal]
-        _NormalMap          ("Normal Map",          2D) = "bump" {}
-        _NormalStrength     ("Normal Strength",  Range(0,2)) = 1.0
-        _OcclusionMap       ("AO Map",              2D) = "white" {}
-        _HeightMap          ("Height Map",          2D) = "white" {}
-        _HeightStrength     ("Height Strength",  Range(0,1)) = 0.3
-        _TriplanarScale     ("Triplanar Scale",    Float) = 1.5
+        _BaseColor          ("Base Color",          Color)          = (0.894, 0.925, 0.965, 1)
 
         [Header(Lighting)]
-        _ShadowTint         ("Shadow Tint",       Color) = (0.365, 0.482, 0.651, 1)
-        _WrapAmount         ("Wrap Amount",      Range(0,1)) = 0.6
-        [HDR] _SpecColor    ("Spec Color",        Color) = (0.412, 0.529, 0.706, 1)
-        _Shininess          ("Shininess",        Range(1,256)) = 12
-
-        [Header(Rim)]
-        _RimColor           ("Rim Color",         Color) = (0.498, 0.627, 0.788, 1)
-        _RimPower           ("Rim Power",        Range(0.5,8)) = 3.0
-        _RimIntensity       ("Rim Intensity",    Range(0,2)) = 0.4
-
-        [Header(Surface Noise Bump)]
-        _BumpScale          ("Bump Scale (freq)",  Float) = 6.0
-        _BumpStrength       ("Bump Strength",    Range(0,0.5)) = 0.1
+        _ShadowTint         ("Shadow Tint",         Color)          = (0.365, 0.482, 0.651, 1)
+        _WrapAmount         ("Wrap Amount",         Range(0,1))     = 0.4
+        _SpecColor          ("Spec Color",          Color)          = (0.11, 0.165, 0.271, 1)
+        _Shininess          ("Shininess",           Range(1,256))   = 8
 
         [Header(Glitter)]
-        _GlitterDensity     ("Density (cells/m)",  Float) = 400
-        _GlitterSize        ("Spot Size",        Range(0.01,0.5)) = 0.15
-        _GlitterThreshold   ("Threshold",        Range(0.9,1.0)) = 0.995
-        _GlitterSharpness   ("Sharpness",          Float) = 300
-        _GlitterIntensity   ("Intensity",          Float) = 2
-        _GlitterFadeDistance("Fade Distance (m)",  Float) = 15
+        _GlitterDensity     ("Density (cells/m)",   Float)          = 120
+        _GlitterSize        ("Spot Size",           Range(0.01,0.5))= 0.25
+        _GlitterThreshold   ("Threshold",           Range(0.9,1.0)) = 0.985
+        _GlitterSharpness   ("Sharpness",           Float)          = 300
+        _GlitterIntensity   ("Intensity (HDR ok)",  Float)          = 4
+        _GlitterRefDistance ("LOD Ref Distance (m)",Float)          = 2.5
+        _GlitterFadeDistance("Fade Distance (m)",   Float)          = 60
+        [Toggle] _GlitterDebug ("Debug (red dots)", Float)          = 0
     }
     SubShader
     {
@@ -76,42 +62,22 @@ Shader "Final/SnowGlitter"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                float4 _NormalMap_ST;
-                float4 _OcclusionMap_ST;
-                float4 _HeightMap_ST;
                 float4 _BaseColor;
-                float  _NormalStrength;
-                float  _HeightStrength;
-                float  _TriplanarScale;
                 float4 _ShadowTint;
                 float  _WrapAmount;
                 float4 _SpecColor;
                 float  _Shininess;
-                float4 _RimColor;
-                float  _RimPower;
-                float  _RimIntensity;
-                float  _BumpScale;
-                float  _BumpStrength;
                 float  _GlitterDensity;
                 float  _GlitterSize;
                 float  _GlitterThreshold;
                 float  _GlitterSharpness;
                 float  _GlitterIntensity;
+                float  _GlitterRefDistance;
                 float  _GlitterFadeDistance;
+                float  _GlitterDebug;
             CBUFFER_END
 
-            TEXTURE2D(_BaseMap);      SAMPLER(sampler_BaseMap);
-            TEXTURE2D(_NormalMap);    SAMPLER(sampler_NormalMap);
-            TEXTURE2D(_OcclusionMap); SAMPLER(sampler_OcclusionMap);
-            TEXTURE2D(_HeightMap);    SAMPLER(sampler_HeightMap);
-
-            struct Attributes
-            {
-                float3 positionOS : POSITION;
-                float3 normalOS   : NORMAL;
-            };
-
+            struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -121,7 +87,6 @@ Shader "Final/SnowGlitter"
             };
 
             // ── 해시 ─────────────────────────────────────────────────────────
-            float Hash1(float n)   { return frac(sin(n) * 43758.5453); }
             float3 Hash33(float3 p)
             {
                 p  = frac(p * float3(443.897, 441.423, 437.195));
@@ -129,59 +94,7 @@ Shader "Final/SnowGlitter"
                 return frac((p.xxy + p.yxx) * p.zyx);
             }
 
-            // ── Value Noise 3D + fBm2 ────────────────────────────────────────
-            float ValueNoise(float3 p)
-            {
-                float3 i = floor(p);
-                float3 f = frac(p);
-                float3 u = f * f * (3.0 - 2.0 * f);
-                float  n = i.x + i.y * 57.0 + 113.0 * i.z;
-                return lerp(
-                    lerp(lerp(Hash1(n+  0),Hash1(n+  1),u.x),lerp(Hash1(n+ 57),Hash1(n+ 58),u.x),u.y),
-                    lerp(lerp(Hash1(n+113),Hash1(n+114),u.x),lerp(Hash1(n+170),Hash1(n+171),u.x),u.y),u.z);
-            }
-            float FBm2(float3 p)
-            { return ValueNoise(p)*0.6 + ValueNoise(p*2.0 + float3(100,100,100))*0.4; }
-
-            // ── 트라이플래너 블렌드 가중치 ───────────────────────────────────
-            float3 TriWeights(float3 N)
-            {
-                float3 w = max(abs(N) - 0.2, 0);
-                w = w * w * w * w;
-                return w / (w.x + w.y + w.z + 1e-5);
-            }
-
-            // 트라이플래너 단일 채널 샘플
-            float TriSampleR(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 w, float scale)
-            {
-                return SAMPLE_TEXTURE2D(tex, samp, posWS.zy * scale).r * w.x
-                     + SAMPLE_TEXTURE2D(tex, samp, posWS.xz * scale).r * w.y
-                     + SAMPLE_TEXTURE2D(tex, samp, posWS.xy * scale).r * w.z;
-            }
-
-            // 트라이플래너 RGB 샘플
-            float3 TriSampleRGB(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 w, float scale)
-            {
-                return SAMPLE_TEXTURE2D(tex, samp, posWS.zy * scale).rgb * w.x
-                     + SAMPLE_TEXTURE2D(tex, samp, posWS.xz * scale).rgb * w.y
-                     + SAMPLE_TEXTURE2D(tex, samp, posWS.xy * scale).rgb * w.z;
-            }
-
-            // 트라이플래너 법선 (각 평면 샘플을 월드 공간으로 회전 후 블렌딩)
-            float3 TriNormal(TEXTURE2D_PARAM(tex, samp), float3 posWS,
-                              float3 N_geo, float3 w, float scale, float str)
-            {
-                float3 nX = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.zy * scale), str);
-                float3 nY = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xz * scale), str);
-                float3 nZ = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xy * scale), str);
-                // 각 평면의 접선 공간 → 월드 공간 스위즐 + 면 방향 부호
-                float3 wNX = float3(nX.z, nX.y, nX.x) * float3(sign(N_geo.x + 1e-4), 1, 1);
-                float3 wNY = float3(nY.x, nY.z, nY.y) * float3(1, sign(N_geo.y + 1e-4), 1);
-                float3 wNZ = float3(nZ.x, nZ.y, nZ.z) * float3(1, 1, sign(N_geo.z + 1e-4));
-                return normalize(wNX * w.x + wNY * w.y + wNZ * w.z);
-            }
-
-            // ── 조명 계산 ────────────────────────────────────────────────────
+            // ── 조명 ─────────────────────────────────────────────────────────
             float3 HalfLambertDiff(float3 N, float3 L, float shadow,
                                     float3 base, float3 tint, float wrap)
             {
@@ -197,6 +110,19 @@ Shader "Final/SnowGlitter"
                 return inside * step(thr, s) * pow(s, sharp) * intensity * fade * snl;
             }
 
+            // 주어진 density로 반짝이 계산 (LOD 각 단계에서 호출)
+            float SampleGlitter(float3 posWS, float density, float3 H,
+                                  float sz, float thr, float sharp, float intensity,
+                                  float fade, float snl)
+            {
+                float3 cellId   = floor(posWS * density);
+                float3 cellFrac = frac(posWS * density);
+                float3 spotPos  = Hash33(cellId);
+                float3 spotDir  = normalize(Hash33(cellId + float3(7.3, 11.1, 13.7)) * 2.0 - 1.0);
+                return GlitterDot(cellFrac, spotPos, sz, spotDir, H,
+                                   thr, sharp, intensity, fade, snl);
+            }
+
             Varyings vert(Attributes a)
             {
                 Varyings o;
@@ -209,58 +135,56 @@ Shader "Final/SnowGlitter"
 
             float4 frag(Varyings i) : SV_Target
             {
-                float3 N_geo = normalize(i.normalWS);  // 기하 법선 (가중치용)
-                float3 w     = TriWeights(N_geo);
-                float  scale = _TriplanarScale;
+                float3 N      = normalize(i.normalWS);
+                float3 V      = normalize(GetCameraPositionWS() - i.positionWS);
+                float3 albedo = _BaseColor.rgb;
 
-                // ── 트라이플래너 텍스처 샘플 ──────────────────────────────
-                float3 albedo  = TriSampleRGB(_BaseMap,     sampler_BaseMap,     i.positionWS, w, scale)
-                               * _BaseColor.rgb;
-                float3 N_tex   = TriNormal(_NormalMap, sampler_NormalMap,
-                                            i.positionWS, N_geo, w, scale, _NormalStrength);
-                float  ao      = TriSampleR(_OcclusionMap, sampler_OcclusionMap, i.positionWS, w, scale);
-                float  height  = TriSampleR(_HeightMap,    sampler_HeightMap,    i.positionWS, w, scale);
+                // ── 거리 LOD 준비 ─────────────────────────────────────────
+                // d <= ref: lod=0 → L0=0, blend=0 → density_L0=density (기준 느낌과 동일)
+                float d        = length(GetCameraPositionWS() - i.positionWS);
+                float lod      = log2(max(d, _GlitterRefDistance) / _GlitterRefDistance);
+                float L0       = floor(lod);
+                float blend    = frac(lod);
+                float densL0   = _GlitterDensity * exp2(-L0);
+                float densL1   = densL0 * 0.5;
+                float glitFade = saturate(1.0 - d / _GlitterFadeDistance);
 
-                // ── 법선: NormalMap + noise fBm 범프 ──────────────────────
-                float3 N = N_tex;
-                // 3D value noise 2옥타브 → 전방 차분 그레이디언트 → 접선 평면 성분 더하기
-                float3 bp  = i.positionWS * _BumpScale;
-                float  eps = 0.3;
-                float  h0  = FBm2(bp);
-                float3 ng  = float3(FBm2(bp + float3(eps,0,0)) - h0,
-                                    FBm2(bp + float3(0,eps,0)) - h0,
-                                    FBm2(bp + float3(0,0,eps)) - h0);
-                ng -= N * dot(ng, N);  // 접선 평면만
-                N = normalize(N + ng * _BumpStrength);
-
-                // Height 기반 하위 음영 (낮은 부분 어둡게)
-                float3 baseColor = albedo * ao * lerp(1.0, height, _HeightStrength);
-
-                float3 V = normalize(GetCameraPositionWS() - i.positionWS);
-
-                // ── 반짝이 준비 ───────────────────────────────────────────
-                float3 cellId   = floor(i.positionWS * _GlitterDensity);
-                float3 cellFrac = frac(i.positionWS  * _GlitterDensity);
-                float3 spotPos  = Hash33(cellId);
-                float3 spotDir  = normalize(Hash33(cellId + float3(7.3,11.1,13.7)) * 2.0 - 1.0);
-                float  camDist  = length(GetCameraPositionWS() - i.positionWS);
-                float  glitFade = saturate(1.0 - camDist / _GlitterFadeDistance);
-
-                // ── 메인 조명 ──────────────────────────────────────────────
+                // ── 메인 조명 ─────────────────────────────────────────────
                 float4 shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 Light  mainLight   = GetMainLight(shadowCoord);
-                float3 Lm   = mainLight.direction;
-                float3 Hm   = normalize(Lm + V);
+                float3 Lm    = mainLight.direction;
+                float3 Hm    = normalize(Lm + V);
                 float  shadM = mainLight.shadowAttenuation;
+                float3 lightColM = normalize(mainLight.color.rgb + 1e-4);
 
-                float3 diffM = HalfLambertDiff(N, Lm, shadM,
-                                                baseColor, _ShadowTint.rgb, _WrapAmount);
+                // ── 디버그: L0 density 기준 threshold 통과 점을 빨간색으로
+                UNITY_BRANCH
+                if (_GlitterDebug > 0.5)
+                {
+                    float3 dbgId   = floor(i.positionWS * densL0);
+                    float3 dbgFrac = frac(i.positionWS  * densL0);
+                    float3 dbgPos  = Hash33(dbgId);
+                    float3 dbgDir  = normalize(Hash33(dbgId + float3(7.3,11.1,13.7)) * 2.0 - 1.0);
+                    float dbgHit = step(length(dbgFrac - dbgPos), _GlitterSize)
+                                 * step(_GlitterThreshold, saturate(dot(dbgDir, Hm)));
+                    if (dbgHit > 0.5) return float4(1, 0, 0, 1);
+                }
+
+                float snlM = step(0.0, dot(N, Lm)) * shadM;
+
+                float3 diffM = HalfLambertDiff(N, Lm, shadM, albedo, _ShadowTint.rgb, _WrapAmount);
                 float  specM = pow(saturate(dot(N, Hm)), _Shininess);
-                float  glitM = GlitterDot(cellFrac, spotPos, _GlitterSize, spotDir, Hm,
-                                          _GlitterThreshold, _GlitterSharpness,
-                                          _GlitterIntensity, glitFade,
-                                          shadM * saturate(dot(N, Lm)));
-                float3 color = (diffM + _SpecColor.rgb * specM + glitM) * mainLight.color;
+
+                // 반짝이 LOD: L0, L1 에서 계산 후 blend
+                float glitM = lerp(
+                    SampleGlitter(i.positionWS, densL0, Hm, _GlitterSize, _GlitterThreshold,
+                                   _GlitterSharpness, _GlitterIntensity, glitFade, snlM),
+                    SampleGlitter(i.positionWS, densL1, Hm, _GlitterSize, _GlitterThreshold,
+                                   _GlitterSharpness, _GlitterIntensity, glitFade, snlM),
+                    blend);
+
+                float3 color = (diffM + _SpecColor.rgb * specM) * mainLight.color
+                             + (float3)glitM * lightColM;
 
                 // ── 추가 조명 (Forward+ LIGHT_LOOP) ───────────────────────
                 InputData inputData = (InputData)0;
@@ -273,24 +197,24 @@ Shader "Final/SnowGlitter"
                     float3 La = l.direction;
                     float3 Ha = normalize(La + V);
                     float  shadA = l.shadowAttenuation;
+                    float  distA = l.distanceAttenuation;
+                    float3 lightColA = normalize(l.color.rgb + 1e-4);
 
-                    float3 diffA = HalfLambertDiff(N, La, shadA,
-                                                    baseColor, _ShadowTint.rgb, _WrapAmount);
+                    float  snlA  = step(0.0, dot(N, La)) * shadA;
+                    float3 diffA = HalfLambertDiff(N, La, shadA, albedo, _ShadowTint.rgb, _WrapAmount);
                     float  specA = pow(saturate(dot(N, Ha)), _Shininess);
-                    float  glitA = GlitterDot(cellFrac, spotPos, _GlitterSize, spotDir, Ha,
-                                              _GlitterThreshold, _GlitterSharpness,
-                                              _GlitterIntensity, glitFade,
-                                              shadA * saturate(dot(N, La)));
-                    color += (diffA + _SpecColor.rgb * specA + glitA)
-                           * l.color * l.distanceAttenuation;
+                    float  glitA = lerp(
+                        SampleGlitter(i.positionWS, densL0, Ha, _GlitterSize, _GlitterThreshold,
+                                       _GlitterSharpness, _GlitterIntensity, glitFade, snlA),
+                        SampleGlitter(i.positionWS, densL1, Ha, _GlitterSize, _GlitterThreshold,
+                                       _GlitterSharpness, _GlitterIntensity, glitFade, snlA),
+                        blend);
+                    color += (diffA + _SpecColor.rgb * specA) * l.color * distA
+                           + (float3)glitA * lightColA * distA;
                 LIGHT_LOOP_END
 
                 // ── 환경광 (SH 라이트 프로브) ──────────────────────────────
-                color += SampleSH(N) * albedo * ao;
-
-                // ── 림 조명 ────────────────────────────────────────────────
-                float rim = pow(1.0 - saturate(dot(N, V)), _RimPower);
-                color += rim * _RimColor.rgb * _RimIntensity;
+                color += SampleSH(N) * albedo;
 
                 return float4(MixFog(color, i.fogFactor), 1);
             }
@@ -309,13 +233,11 @@ Shader "Final/SnowGlitter"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST; float4 _NormalMap_ST; float4 _OcclusionMap_ST; float4 _HeightMap_ST;
-                float4 _BaseColor; float _NormalStrength; float _HeightStrength; float _TriplanarScale;
-                float4 _ShadowTint; float _WrapAmount; float4 _SpecColor; float _Shininess;
-                float4 _RimColor; float _RimPower; float _RimIntensity;
-                float _BumpScale; float _BumpStrength;
+                float4 _BaseColor; float4 _ShadowTint; float _WrapAmount;
+                float4 _SpecColor; float _Shininess;
                 float _GlitterDensity; float _GlitterSize; float _GlitterThreshold;
-                float _GlitterSharpness; float _GlitterIntensity; float _GlitterFadeDistance;
+                float _GlitterSharpness; float _GlitterIntensity;
+                float _GlitterRefDistance; float _GlitterFadeDistance; float _GlitterDebug;
             CBUFFER_END
             float3 _LightDirection;
             float4 vertSC(float3 p:POSITION, float3 n:NORMAL):SV_POSITION
@@ -340,13 +262,11 @@ Shader "Final/SnowGlitter"
             #pragma fragment fragDO
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST; float4 _NormalMap_ST; float4 _OcclusionMap_ST; float4 _HeightMap_ST;
-                float4 _BaseColor; float _NormalStrength; float _HeightStrength; float _TriplanarScale;
-                float4 _ShadowTint; float _WrapAmount; float4 _SpecColor; float _Shininess;
-                float4 _RimColor; float _RimPower; float _RimIntensity;
-                float _BumpScale; float _BumpStrength;
+                float4 _BaseColor; float4 _ShadowTint; float _WrapAmount;
+                float4 _SpecColor; float _Shininess;
                 float _GlitterDensity; float _GlitterSize; float _GlitterThreshold;
-                float _GlitterSharpness; float _GlitterIntensity; float _GlitterFadeDistance;
+                float _GlitterSharpness; float _GlitterIntensity;
+                float _GlitterRefDistance; float _GlitterFadeDistance; float _GlitterDebug;
             CBUFFER_END
             float4 vertDO(float3 p:POSITION):SV_POSITION{return TransformObjectToHClip(p);}
             half fragDO():SV_Target{return 0;}
@@ -363,13 +283,11 @@ Shader "Final/SnowGlitter"
             #pragma fragment fragDN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST; float4 _NormalMap_ST; float4 _OcclusionMap_ST; float4 _HeightMap_ST;
-                float4 _BaseColor; float _NormalStrength; float _HeightStrength; float _TriplanarScale;
-                float4 _ShadowTint; float _WrapAmount; float4 _SpecColor; float _Shininess;
-                float4 _RimColor; float _RimPower; float _RimIntensity;
-                float _BumpScale; float _BumpStrength;
+                float4 _BaseColor; float4 _ShadowTint; float _WrapAmount;
+                float4 _SpecColor; float _Shininess;
                 float _GlitterDensity; float _GlitterSize; float _GlitterThreshold;
-                float _GlitterSharpness; float _GlitterIntensity; float _GlitterFadeDistance;
+                float _GlitterSharpness; float _GlitterIntensity;
+                float _GlitterRefDistance; float _GlitterFadeDistance; float _GlitterDebug;
             CBUFFER_END
             struct v2fDN{float4 p:SV_POSITION;float3 n:TEXCOORD0;};
             v2fDN vertDN(float3 p:POSITION,float3 n:NORMAL)

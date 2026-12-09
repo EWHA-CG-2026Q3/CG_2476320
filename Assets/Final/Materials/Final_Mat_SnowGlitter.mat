@@ -19,47 +19,25 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties: 
+  m_LockedProperties:
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: ac4c8684ed003214aaa70b61b590ca41, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _HeightMap:
-        m_Texture: {fileID: 2800000, guid: b755aaf1d2c163c4d81c085b82a8bfea, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 6c8dc00909cee8249ab8e2e8b2ed79cb, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _OcclusionMap:
-        m_Texture: {fileID: 2800000, guid: e69a06be20feebf4bb2f94e0d8361983, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BumpScale: 6
-    - _BumpStrength: 0.1
-    - _GlitterDensity: 400
-    - _GlitterFadeDistance: 15
-    - _GlitterIntensity: 2
+    - _GlitterDebug: 0
+    - _GlitterDensity: 120
+    - _GlitterFadeDistance: 60
+    - _GlitterRefDistance: 2.5
+    - _GlitterIntensity: 4
     - _GlitterSharpness: 300
-    - _GlitterSize: 0.15
-    - _GlitterThreshold: 0.995
-    - _HeightStrength: 0.3
-    - _NormalStrength: 2
-    - _RimIntensity: 0
-    - _RimPower: 3
-    - _Shininess: 12
-    - _TriplanarScale: 0.8
+    - _GlitterSize: 0.25
+    - _GlitterThreshold: 0.985
+    - _Shininess: 8
     - _WrapAmount: 0.4
     m_Colors:
     - _BaseColor: {r: 0.894, g: 0.925, b: 0.965, a: 1}
-    - _RimColor: {r: 0.498, g: 0.627, b: 0.788, a: 1}
     - _ShadowTint: {r: 0.365, g: 0.482, b: 0.651, a: 1}
-    - _SpecColor: {r: 0.412, g: 0.529, b: 0.706, a: 1}
+    - _SpecColor: {r: 0.11, g: 0.165, b: 0.271, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
