@@ -34,7 +34,7 @@ public static class Final_SnowmanBuilder
         // ── Body ──────────────────────────────────────────────────────────
         const float bodySqY = 0.75f;
 
-        var body = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, R, 2, true, false);
+        var body = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, R, 3, true, false);
         Undo.RegisterCreatedObjectUndo(body.gameObject, "Create Body");
         body.gameObject.name = "Body";
         body.transform.SetParent(root.transform, true);
@@ -55,7 +55,7 @@ public static class Final_SnowmanBuilder
         float headHalfH  = HeadR * headSqY;                             // 0.2805
         float headLocalY = bodyTopRoot + headHalfH - HeadR * 0.3f;     // 실제 체인 값
 
-        var head = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, HeadR, 2, true, false);
+        var head = ShapeGenerator.GenerateIcosahedron(PivotLocation.Center, HeadR, 3, true, false);
         Undo.RegisterCreatedObjectUndo(head.gameObject, "Create Head");
         head.gameObject.name = "Head";
         head.transform.SetParent(root.transform, true);
