@@ -32,7 +32,7 @@ public class Final_SnowBezierPatch : MonoBehaviour
     public float bumpiness = 0.3f;
 
     [Header("UV")]
-    public float uvScale = 1.25f; // 바닥 텍스처 타일 1장의 월드 크기 (10m plane / _Tiling 8 = 1.25)
+    public float uvScale = 10f; // 텍스처 타일 1장이 커버하는 월드 크기(m)
 
     [Header("Material")]
     public Material snowMaterial;
@@ -69,7 +69,7 @@ public class Final_SnowBezierPatch : MonoBehaviour
     }
 
     // 가운데 4개 제어점 높이에 seed 기반 무작위 추가
-    Vector3[] BumpedPoints()
+    public Vector3[] BumpedPoints()
     {
         var cp = (Vector3[])controlPoints.Clone();
         if (bumpiness <= 0f) return cp;
