@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Final_Mat_SnowHill
-  m_Shader: {fileID: 4800000, guid: d8a2cfe89b8d242408a6dc48390282a7, type: 3}
+  m_Shader: {fileID: 4800000, guid: 84c8165b65934bd4ab759007ed6850c3, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -30,10 +30,12 @@ Material:
     m_Ints: []
     m_Floats:
     - _DetailStrength: 0.3
+    - _PointLightGain: 1
     - _ShadowStrength: 1
     - _Tiling: 8
     m_Colors:
     - _BaseColor: {r: 0.42745098, g: 0.654902, b: 0.9019608, a: 1}
     - _ShadowColor: {r: 0.08235294, g: 0.27450982, b: 0.52156866, a: 1}
+    - _WarmLightTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
